@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const { createHmac, randomBytes } = require("crypto");
-const {createJWT} = require("../services/authentication")
+const { createJWT } = require("../services/authentication");
 
 const userSchema = new mongoose.Schema(
   {
@@ -12,6 +12,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
+    },
+    role: {
+      type: String,
+      enum: ["User", "Admin"],
+      default: "User",
     },
     salt: {
       type: String,
@@ -28,7 +33,7 @@ userSchema.pre("save", function (next) {
   const user = this;
 
   if (!user.isModified("password")) {
-    return next();
+    return;
   }
 
   const salt = randomBytes(16).toString();
@@ -38,7 +43,7 @@ userSchema.pre("save", function (next) {
 
   this.salt = salt;
   this.password = hashedPassword;
-  next();
+  next;
 });
 
 userSchema.static(
@@ -47,18 +52,23 @@ userSchema.static(
     const user = await this.findOne({ email });
 
     if (!user) {
-      return;
+      throw new Error("User not found");
     }
 
     const salt = user.salt;
     const hashedPassword = user.password;
-    if (providedPassword !== hashedPassword) {
-      return;
+
+    const providedPassword = createHmac("sha256", salt)
+      .update(password)
+      .digest("hex");
+
+    if (hashedPassword !== providedPassword) {
+      throw new Error("Incorrect Password");
     }
 
-    const token = createJWT(user)
-    return token
-  }
+    const token = createJWT(user);
+    return token;
+  },
 );
 
 const user = mongoose.model("user", userSchema);
